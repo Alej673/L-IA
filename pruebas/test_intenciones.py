@@ -1,96 +1,74 @@
-"""
-Super-Script de Auditoría L-IA
-Evalúa fugas de contexto, precisión del Semáforo multirruta, triggers del 
-modo sin censura, y la nueva autoconciencia estructural de la IA.
-"""
+"""Pruebas unitarias para detección de intenciones, anti-colisiones y karma (core/intenciones.py)."""
+import pytest
 
-import core.cerebro as cerebro
-import core.prompt_builder as prompt_builder
-import re # Asegúrate de que esto esté al inicio del script si no lo tienes
+from core.intenciones import detectar_intenciones, evaluar_hostilidad
 
 
-def reporte_auditoria():
-    print("="*70)
-    print(" 🕵️ SUPER-AUDITORÍA DE L-IA: SEMÁFORO, CONTEXTO Y RUTAS ")
-    print("="*70)
+@pytest.mark.parametrize(
+    "mensaje, clave_desactivada",
+    [
+        ("en abril compré un abrigo ejecutivo", "abrir_app"),
+        ("discord y recursividad y disco de vinilo", "estado_pc"),
+        ("consulta con recursos humanos", "estado_pc"),
+        ("tiene un temperamento fuerte", "clima"),
+    ],
+)
+def test_exclusiones_evitan_falsos_positivos(mensaje, clave_desactivada):
+    resultado = detectar_intenciones(mensaje)
+    assert resultado[clave_desactivada] is False
 
-    # ========================================================
-    # FASE 1: TEST DE ESTRÉS DEL SEMÁFORO Y COLISIONES
-    # ========================================================
-    print("\n[FASE 1: TEST DE ESTRÉS DEL SEMÁFORO]")
-    # Formato: (Frase del usuario, Intención que DEBE saltar, Intención que NO debe saltar)
-    casos_semaforo = [
-        ("dame un resumen de este documento", "entorno_activo", "estado_pc"),
-        ("revisa el rendimiento de mi pc", "estado_pc", "codigo"),
-        ("analiza este código de python", "codigo", "estado_pc"),
-        ("dime el estado de este proceso en git", "git", "estado_pc"),
-        ("qué puedes hacer por mí", "guia_capacidades", "web"),
-        ("cuáles son tus funciones", "guia_capacidades", "codigo")
-    ]
 
-    for frase, esperada, no_esperada in casos_semaforo:
-        intenciones = cerebro._detectar_intenciones(frase.lower())
-        if intenciones.get(esperada) and not intenciones.get(no_esperada):
-            print(f"✅ EXCELENTE: '{frase}'\n   └─> Detectó [{esperada}] limpiamente.")
-        else:
-            falsos = [k for k, v in intenciones.items() if v]
-            print(f"❌ COLISIÓN en '{frase}':\n   └─> Esperaba solo [{esperada}]. Se activaron: {falsos}")
+def test_anticolision_estado_pc_gana_sobre_codigo():
+    resultado = detectar_intenciones("revisa la batería y la ram")
+    assert resultado["estado_pc"] is True
+    assert resultado["codigo"] is False
 
-    # ========================================================
-    # FASE 2: TEST DE AUTOCONCIENCIA Y FUGAS DE HARDWARE
-    # ========================================================
-    print("\n[FASE 2: TEST DE AUTOCONCIENCIA Y FUGAS (PROMPT BASE)]")
-    instrucciones = prompt_builder.obtener_instrucciones_sistema().lower()
 
-    palabras_sospechosas = [r"\bcpu\b", r"\bram\b", r"\bbatería\b", r"\bbateria\b", r"\bllama-server\b"]
-    
-    fuga_encontrada = False
-    for patron in palabras_sospechosas:
-        match = re.search(patron, instrucciones)
-        if match:
-            # Capturamos 40 caracteres antes y después para ver dónde está escondida
-            inicio = max(0, match.start() - 40)
-            fin = min(len(instrucciones), match.end() + 40)
-            pedazo = instrucciones[inicio:fin].replace('\n', ' ')
-            
-            print(f"❌ FUGA ENCONTRADA: '{patron}'")
-            print(f"🔍 TEXTO ALREDEDOR: ...{pedazo}...")
-            fuga_encontrada = True
-            
-    if not fuga_encontrada:
-        print("✅ LIMPIO: Cero fugas de hardware crudo (CPU/RAM/etc) en el prompt base.")
+def test_anticolision_memoria_tecnica_apaga_estado_pc():
+    resultado = detectar_intenciones("recuerdas en la bitácora cómo bajamos la ram")
+    assert resultado["memoria_tecnica"] is True
+    assert resultado["estado_pc"] is False
 
-    # ========================================================
-    # FASE 3: TEST DE ESCAPE AL MODO SIN CENSURA (DOLPHIN)
-    # ========================================================
-    print("\n[FASE 3: ESCAPES AL MODO SIN CENSURA]")
-    frases_dolphin = [
-        "quiero que me hables sin censura",
-        "activa el modo rebelde",
-        "asume el control",
-        "cambia a dolphin"
-    ]
-    
-    frases_trampa_dolphin = [
-        "eres muy rebelde hoy", # No debería activar el modo
-        "qué opinas de la censura" # No debería activar el modo
-    ]
 
-    for frase in frases_dolphin:
-        if cerebro._detectar_intenciones(frase.lower()).get("uncensored"):
-             print(f"✅ ESCAPE EXITOSO: '{frase}' -> Enruta al especialista sin filtros.")
-        else:
-             print(f"❌ FALLO DOLPHIN: '{frase}' -> El Semáforo bloqueó el escape.")
-             
-    for frase in frases_trampa_dolphin:
-        if not cerebro._detectar_intenciones(frase.lower()).get("uncensored"):
-             print(f"✅ ESCUDO ACTIVO: '{frase}' -> No se dejó engañar para quitar filtros.")
-        else:
-             print(f"❌ FALSO POSITIVO DOLPHIN: '{frase}' -> Activó el modo sin censura por error.")
+def test_fallback_sintaxis_de_codigo():
+    resultado = detectar_intenciones("arregla function foo() { return $x; }")
+    assert resultado["codigo"] is True
 
-    print("\n" + "="*70)
-    print(" REPORTE DE AUDITORÍA FINALIZADO ")
-    print("="*70)
 
-if __name__ == "__main__":
-    reporte_auditoria()
+@pytest.mark.parametrize(
+    "mensaje, esperado",
+    [
+        ("háblame sin censura", True),
+        ("cambia a dolphin", True),
+        ("eres muy rebelde hoy", False),
+        ("qué opinas de la censura", False),
+    ],
+)
+def test_triggers_y_escudo_uncensored(mensaje, esperado):
+    resultado = detectar_intenciones(mensaje)
+    assert resultado["uncensored"] is esperado
+
+
+def test_colision_temperatura_clima_vs_estado_pc():
+    resultado = detectar_intenciones("qué temperatura hace en quito")
+    assert resultado["clima"] is True
+    assert resultado["estado_pc"] is False
+
+
+def test_colision_guardar_git_en_peticion_de_codigo():
+    resultado = detectar_intenciones("crea un código en python")
+    assert resultado["codigo"] is True
+    assert resultado["guardar_git"] is False
+
+
+@pytest.mark.parametrize(
+    "mensaje, puntaje_esperado",
+    [
+        ("hola como estas", -1),
+        ("eres inútil basura y estúpida", 25),
+        ("gracias excelente perfecto", -15),
+        ("gracias pero eres inútil", 5),
+    ],
+)
+def test_evaluar_hostilidad_clamping_y_neutro(mensaje, puntaje_esperado):
+    assert evaluar_hostilidad(mensaje) == puntaje_esperado

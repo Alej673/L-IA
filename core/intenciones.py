@@ -23,7 +23,7 @@ def _construir_patron(raices, excluir=None):
 _RAICES = {
     "vision": ["pantall", "monitor", "screenshot"],
     "abrir_app": ["abr", "inici", "ejecut", "lanz", "lanc", "arranc"],
-    "estado_pc": ["bater[ií]", "hardware", "ventilador", "temperatura", "laptop"],
+    "estado_pc": ["bater[ií]", "hardware", "ventilador", "laptop"],
     "portapapeles": ["portapapeles", "clipboard"],
     "codigo": ["c[oó]dig", "analiz", "bug", "error", "optimiz", "refactoriz", "revis", "depur", "corrig", "arregl", "audit", "mejor[aá]", "prueb[ae]"],
     "web": ["investig", "consult", "averigu", "googl", "indag", "infórmate", "informate"],
@@ -62,6 +62,11 @@ PATRONES_CLAVE["abrir_app"] = re.compile(
     + r'|\b(?:corr(?:e|er)|levant[ae]\w*|activ[ae]\w*|prend[ae]\w*|carg[ae]\w*)\s+(?:el\s+|la\s+|mi\s+)?(?:app|aplicaci[oó]n|programa|servidor|navegador|juego|carpeta|proyecto|vs\s*code|chrome|brave|spotify|discord|steam|laragon|unreal)\b',
     re.IGNORECASE
 )
+PATRONES_CLAVE["clima"] = re.compile(
+    r'^(?!.*\b(?:pc|laptop|cpu|gpu|vram|procesador|gr[aá]fica|equipo|compu|hardware|ventilador)\b).*'
+    + PATRONES_CLAVE["clima"].pattern,
+    re.IGNORECASE
+)
 PATRONES_CLAVE["portapapeles"] = re.compile(
     PATRONES_CLAVE["portapapeles"].pattern
     + r'|\b(?:lo\s+que|texto\s+que|c[oó]digo\s+que|esto\s+que)\s+(?:tengo\s+)?(?:copi\w*|peg\w*)\b'
@@ -79,7 +84,7 @@ PATRONES_CLAVE["buscar_archivo"] = re.compile(
 # colisiones de prefijo como "discord", "discoteca" o "recursividad".
 PATRONES_CLAVE["estado_pc"] = re.compile(
     PATRONES_CLAVE["estado_pc"].pattern
-    + r'|\b(estado|rendimiento|consumo|diagn[oó]stico|uso)\s+(del?\s+|de\s+la\s+|de\s+los\s+|mi\s+|de\s+mi\s+)?(pc|sistema|compu|cpu|ram|gpu|vram|memoria|disco|recursos|m[aá]quina|laptop|equipo)\b'
+    + r'|\b(estado|rendimiento|consumo|diagn[oó]stico|uso|temperatura)\s+(del?\s+|de\s+la\s+|de\s+los\s+|mi\s+|de\s+mi\s+)?(pc|sistema|compu|cpu|ram|gpu|vram|memoria|disco|recursos|m[aá]quina|laptop|equipo|procesador|gr[aá]fica)\b'
     + r'|\b(cpu|ram|gpu|vram|bater[ií]a|llama-server|recursos(?!\s+humanos)|disco(?!\s+(?:de\s+)?(?:vinilo|m[uú]sica|compacto)))\b',
     re.IGNORECASE
 )
@@ -106,7 +111,8 @@ PATRONES_CLAVE["git"] = re.compile(
     re.IGNORECASE
 )
 PATRONES_CLAVE["guardar_git"] = re.compile(
-    r'\b(guard\w*|sub[ei]\w*|hacer|haz|crea\w*|comite\w*|registr\w*)\b.*?\b(commit|cambio\w*|repo|c[oó]digo)\b',
+    r'\b(guard\w*|sub[ei]\w*|hacer|haz|crea\w*|comite\w*|registr\w*)\b.*?\b(commits?|repo|repositorio|git)\b'
+    r'|\b(guard\w*|sub[ei]\w*|registr\w*)\b.*?\b(los\s+|mis\s+)?cambios\b(?!.*\b(en\s+el\s+c[oó]digo|de\s+c[oó]digo)\b)',
     re.IGNORECASE
 )
 PATRONES_CLAVE["forzar_pro"] = re.compile(

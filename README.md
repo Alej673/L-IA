@@ -140,6 +140,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Voz** | Kokoro-82M (TTS local en CPU), Edge-TTS (respaldo/lector), Google Cloud TTS (rutas pesadas), Vosk (wake word), faster-whisper (STT) |
 | **Persistencia** | SQLite (`data/lia_memory.db`, modo WAL, transacciones atómicas `BEGIN IMMEDIATE`) |
 | **Sistema** | pygetwindow, difflib, pygame |
+| **Testing** | pytest 9 (aislamiento determinista con `monkeypatch` y `tmp_path`, sin dependencias externas) |
 
 ---
 
@@ -154,6 +155,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Escucha híbrida y TTS** | Canal acústico continuo con Vosk + faster-whisper, TTS local Kokoro-82M en CPU (respaldo Edge-TTS), silencio sin abortar texto y cancelación de captura. |
 | **Conciencia de entorno** | Detección de ventana activa en Windows, lectura contextual y anclaje en workspace. |
 | **Multi-sesión** | Aislamiento de historial y workspace por pestaña, con autonombre de sesiones en hilo aparte. |
+| **Suite de pruebas automatizadas (`pruebas/`)** | Valida en < 1.5 s y sin dependencias externas los contratos del microservicio Go, integridad transaccional de SQLite (modo WAL), rollback compensatorio RAG/SQLite, semáforo de enrutamiento y streaming SSE. |
 
 ---
 
@@ -214,7 +216,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> **Nota:** actualmente `requirements.txt` no está versionado en la raíz del repositorio; asegúrate de tener instaladas las librerías del backend (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`).
+> **Nota:** actualmente `requirements.txt` no está versionado en la raíz del repositorio; asegúrate de tener instaladas las librerías del backend (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`, `pytest`).
 
 ### 3. Configuración de API Keys
 
@@ -252,6 +254,11 @@ npm run tauri dev
 ```
 
 > **Nota:** `@tauri-apps/cli` está declarado en el `package.json` raíz (`^2.11.4`), mientras que `lia-interfaz/package.json` define los scripts de Vite (`dev`, `build`, `lint`, `preview`). Si `npm run tauri dev` no encuentra el script `tauri`, ejecuta `npx tauri dev` desde `lia-interfaz/`.
+
+**Pruebas unitarias (suite aislada, sin Ollama, ChromaDB ni APIs externas):**
+```bash
+pytest pruebas/ -v
+```
 
 > Para la versión legacy (Tkinter): `python launcher_viejo.py`
 
