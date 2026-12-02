@@ -2,20 +2,48 @@
 Configuración de aislamiento para pruebas unitarias de L-IA en `pruebas/`.
 
 Evita efectos secundarios al importar módulos de `core/` o `api.py`:
+- Inyecta `MagicMock()` en `sys.modules` para dependencias de escritorio/audio/ML en CI headless.
 - Fuerza GEMINI_API_KEY dummy antes de importar `core.cerebro`.
 - Neutraliza `tinytuya.Device`, `google.genai.Client`, `ollama` y `chromadb`.
 - Redirige `core.database.DB_NAME` a `tmp_path` en cada test.
 - Excluye los scripts manuales legados mediante `collect_ignore`.
 """
 import os
+import sys
 import types
 from pathlib import Path
-
-import pytest
-import sys  
 from unittest.mock import MagicMock
 
-sys.modules.setdefault("sounddevice", MagicMock())
+_MODULOS_HEADLESS = (
+    "sounddevice",
+    "soundfile",
+    "pygame",
+    "mss",
+    "pyperclip",
+    "pygetwindow",
+    "pyautogui",
+    "win32gui",
+    "win32process",
+    "win32api",
+    "vosk",
+    "faster_whisper",
+    "kokoro",
+    "edge_tts",
+    "tinytuya",
+    "ollama",
+    "chromadb",
+    "sentence_transformers",
+    "google.genai",
+)
+for _mod in _MODULOS_HEADLESS:
+    sys.modules.setdefault(_mod, MagicMock())
+
+_google_mod = sys.modules.setdefault("google", MagicMock())
+_google_mod.genai = sys.modules["google.genai"]
+_genai_types_mod = sys.modules.setdefault("google.genai.types", MagicMock())
+sys.modules["google.genai"].types = _genai_types_mod
+
+import pytest
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
@@ -40,6 +68,14 @@ os.environ.setdefault("LIA_RADAR_VOZ", "0")
 
 def _instalar_stubs_import_time() -> None:
     """Stubs previos a cualquier import de `core.*` o `api`."""
+    # 0. python-multipart (FastAPI valida __version__ > "0.0.12" al importar UploadFile/Form en api.py)
+    try:
+        import python_multipart  # noqa: F401
+    except ImportError:
+        _pm_mod = types.ModuleType("python_multipart")
+        _pm_mod.__version__ = "0.0.20"
+        sys.modules["python_multipart"] = _pm_mod
+
     # 1. TinyTuya (control_iot.inicializar_dispositivos() se ejecuta al importar)
     class _DummyTuyaDevice:
         def __init__(self, *args, **kwargs):
