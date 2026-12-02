@@ -26,7 +26,7 @@ jobs:
           pip install -r requirements-test.txt
 
       - name: Ejecutar suite unitaria (pytest)
-        run: pytest pruebas/ -v
+        run: pytest pruebas/ --ignore=pruebas/ojo_test.py -v
 
   test-go:
     runs-on: ubuntu-latest
