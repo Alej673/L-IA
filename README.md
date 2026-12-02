@@ -1,5 +1,7 @@
 # L-IA: Asistente Híbrido de Inteligencia Artificial (Local/Nube)
 
+[![CI - Pruebas Unitarias L-IA](https://github.com/Alej673/L-IA/actions/workflows/ci.yml/badge.svg)](https://github.com/Alej673/L-IA/actions/workflows/ci.yml)
+
 Asistente de escritorio con arquitectura híbrida que combina modelos de lenguaje locales y en la nube. Enruta cada tarea según su complejidad, prioriza el procesamiento local y delega cargas masivas a la nube. Controla el sistema operativo bajo un modelo de permisos supervisado por el usuario, decide de forma autónoma qué herramientas invocar (flujo agéntico), delega las tareas de bajo nivel a microservicios locales en Go y mantiene memoria técnica a largo plazo.
 
 [![Estado](https://img.shields.io/badge/estado-funcional-4ade80)](https://github.com/Alej673/L-IA)
@@ -140,7 +142,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Voz** | Kokoro-82M (TTS local en CPU), Edge-TTS (respaldo/lector), Google Cloud TTS (rutas pesadas), Vosk (wake word), faster-whisper (STT) |
 | **Persistencia** | SQLite (`data/lia_memory.db`, modo WAL, transacciones atómicas `BEGIN IMMEDIATE`) |
 | **Sistema** | pygetwindow, difflib, pygame |
-| **Testing** | pytest 9 (aislamiento determinista con `monkeypatch` y `tmp_path`, sin dependencias externas) |
+| **Testing** | pytest 9 (53 tests unitarios aislados con `monkeypatch` y `tmp_path`), Go `testing` + `httptest` (4 suites nativas `*_test.go` con `go vet`), GitHub Actions CI (`windows-latest` + `ubuntu-latest`) |
 
 ---
 
@@ -155,7 +157,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Escucha híbrida y TTS** | Canal acústico continuo con Vosk + faster-whisper, TTS local Kokoro-82M en CPU (respaldo Edge-TTS), silencio sin abortar texto y cancelación de captura. |
 | **Conciencia de entorno** | Detección de ventana activa en Windows, lectura contextual y anclaje en workspace. |
 | **Multi-sesión** | Aislamiento de historial y workspace por pestaña, con autonombre de sesiones en hilo aparte. |
-| **Suite de pruebas automatizadas (`pruebas/`)** | Valida en < 1.5 s y sin dependencias externas los contratos del microservicio Go, integridad transaccional de SQLite (modo WAL), rollback compensatorio RAG/SQLite, semáforo de enrutamiento y streaming SSE. |
+| **Suite de pruebas automatizadas** | Valida en < 1.5 s (Python) y ~8 s (Go) sin dependencias externas: 53 tests en `pruebas/` (contratos Go, SQLite WAL, rollback RAG/SQLite, semáforo SSE e intenciones) + suites nativas en `microservicios/` (`*_test.go` para concurrencia, corte temprano atómico, Git y telemetría), orquestadas en `.github/workflows/ci.yml`. |
 
 ---
 
@@ -168,6 +170,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | Impacto del avatar en VRAM | **0 MB** |
 | Coste acumulado de desarrollo | 1.10 USD |
 | Release de escritorio | Tauri v0.1.0 compilada |
+| Cobertura automatizada (CI) | 53 tests Python (pytest) + 4 suites nativas Go (*_test.go) + go vet |
 
 ---
 
@@ -182,7 +185,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
   - Fase 6: Memoria vectorial y RAG en CPU (ChromaDB)
   - Fase 7: Conciencia de entorno (Workspace activo)
   - Fase 8: Interfaz Tauri + React, streaming SSE, avatar, multi-sesión y kill switch
-- **Posterior a v3.2.1 (v3.4.0):** microservicios locales en Go (`sensor.exe` con corte temprano y exclusiones), flujo agéntico, TTS local con Kokoro-82M en CPU, controles tácticos de silencio/micrófono y blindaje de concurrencia + SQLite en modo WAL.
+- **Posterior a v3.2.1 (v3.4.0):** microservicios locales en Go (`sensor.exe` con corte temprano y exclusiones), flujo agéntico, TTS local con Kokoro-82M en CPU, controles tácticos de silencio/micrófono, blindaje de concurrencia + SQLite en modo WAL y pipeline CI/CD automatizado en GitHub Actions ejecutando Python (`windows-latest`) y Go (`ubuntu-latest` con `-race`) en cada push.
 
 ---
 
@@ -216,7 +219,7 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-> **Nota:** actualmente `requirements.txt` no está versionado en la raíz del repositorio; asegúrate de tener instaladas las librerías del backend (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`, `pytest`).
+> **Nota:** actualmente `requirements.txt` no está versionado en la raíz del repositorio; asegúrate de tener instaladas las librerías del backend (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`, `pytest`). Para levantar únicamente el entorno ligero de pruebas unitarias, puedes instalar `requirements-test.txt` ubicado en la raíz (`pip install -r requirements-test.txt`).
 
 ### 3. Configuración de API Keys
 
@@ -257,7 +260,13 @@ npm run tauri dev
 
 **Pruebas unitarias (suite aislada, sin Ollama, ChromaDB ni APIs externas):**
 ```bash
-pytest pruebas/ -v
+# Suite Python (53 tests unitarios):
+pytest pruebas/ --ignore=pruebas/ojo_test.py -v
+
+# Suite nativa Go (análisis estático y pruebas unitarias):
+cd microservicios
+go vet ./...
+go test -v ./...
 ```
 
 > Para la versión legacy (Tkinter): `python launcher_viejo.py`
