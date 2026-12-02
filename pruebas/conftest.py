@@ -8,11 +8,14 @@ Evita efectos secundarios al importar módulos de `core/` o `api.py`:
 - Excluye los scripts manuales legados mediante `collect_ignore`.
 """
 import os
-import sys
 import types
 from pathlib import Path
 
 import pytest
+import sys  
+from unittest.mock import MagicMock
+
+sys.modules.setdefault("sounddevice", MagicMock())
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
