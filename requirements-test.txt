@@ -7,3 +7,10 @@ python-dotenv
 psutil
 pygame
 mss
+pyperclip
+numpy
+sounddevice
+soundfile
+Pillow
+python-docx
+PyPDF2
