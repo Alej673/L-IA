@@ -269,8 +269,6 @@ go vet ./...
 go test -v ./...
 ```
 
-> Para la versión legacy (Tkinter): `python launcher_viejo.py`
-
 ---
 
 ## 📚 Documentación técnica

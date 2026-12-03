@@ -142,17 +142,6 @@ SCOPES_CALENDARIO = ["https://www.googleapis.com/auth/calendar.readonly"]
 ARCHIVO_CREDENCIALES = os.path.join(DIRECTORIO_RAIZ, "config", "credentials.json")
 ARCHIVO_TOKEN = os.path.join(DIRECTORIO_RAIZ, "config", "token.json")
 
-# --- BLOQUE DE DEPURACIÓN TEMPORAL ---
-print("\n--- DEBUG CALENDARIO ---")
-print("Ruta que Python está buscando:", ARCHIVO_CREDENCIALES)
-print("¿Python ve que el archivo existe?:", os.path.exists(ARCHIVO_CREDENCIALES))
-try:
-    carpeta_config = os.path.dirname(ARCHIVO_CREDENCIALES)
-    print("Archivos reales dentro de esa carpeta:", os.listdir(carpeta_config))
-except Exception as e:
-    print("Error leyendo la carpeta:", e)
-print("------------------------\n")
-
 def _obtener_credenciales_calendario():
     """Maneja el flujo OAuth de Google: reutiliza el token guardado o pide
     autorización por navegador si no existe o venció."""
