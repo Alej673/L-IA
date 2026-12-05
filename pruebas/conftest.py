@@ -64,6 +64,7 @@ collect_ignore = [
 # Evita que core/cerebro.py falle o use credenciales reales al importarse.
 os.environ["GEMINI_API_KEY"] = "test-dummy-gemini-key"
 os.environ.setdefault("LIA_RADAR_VOZ", "0")
+os.environ.setdefault("LIA_GRAPH_AUTOSTART", "0")
 
 
 def _instalar_stubs_import_time() -> None:

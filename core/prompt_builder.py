@@ -154,7 +154,12 @@ El sarcasmo, suave y con cariño, va solo en la intro; luego mantente analítica
 # =============================================================================
 # BUILDER PRINCIPAL
 # =============================================================================
-def obtener_instrucciones_sistema(intencion_detectada="casual", contexto_rag=None, sesion_id="default"):
+def obtener_instrucciones_sistema(
+    intencion_detectada="casual",
+    contexto_rag=None,
+    sesion_id="default",
+    contexto_grafo=None,
+):
     """Ensambla el System Prompt completo.
 
     intencion_detectada: tipo de intención según cerebro.py ("casual",
@@ -217,9 +222,16 @@ Fuiste creada por {estado['creador']} y te ejecutas localmente en su hardware.
 
 {REGLAS_NUCLEO}
 {reglas_documento_texto}{rag_texto}"""
+    
+    if contexto_grafo:
+        prompt_sistema += (
+            "\n\n[--- MEMORIA ESTRUCTURAL DEL REPOSITORIO (RELATE GRAPH) ---]\n"
+            "Usa este grafo de dependencias (blast radius) y decisiones arquitectónicas vigentes "
+            "como contexto técnico de apoyo al analizar o modificar código:\n"
+            f"{contexto_grafo}"
+        )
 
     return prompt_sistema
-
 
 def armar_historial_usuario(mensaje_nuevo, sesion_id="default"): # <-- 1. Agrega el parámetro
     """Arma el texto de usuario: los últimos 6 mensajes de la sesión."""
