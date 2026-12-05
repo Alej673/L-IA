@@ -1899,6 +1899,7 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
 
     # Guardar en Git responde directo (no pasa por el LLM); solo consultar Git
     # inyecta su salida como contexto del turno.
+    salida_git_turno = ""
     if intenciones["guardar_git"]:
         _notificar_estado(callback_estado, {"estado_visual": "procesando_git"})
         texto_respuesta = _ejecutar_guardado_git(
@@ -1910,9 +1911,11 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
     elif intenciones["git"]:
         _notificar_estado(callback_estado, {"estado_visual": "procesando_git"})
         intenciones["estado_pc"] = False
+        prev_len = len(contexto_historico)
         contexto_historico = _procesar_git(
             mensaje_real, msg_lower, contexto_historico, callback_ui=callback_ui, sesion_id=sesion_id
         )
+        salida_git_turno = contexto_historico[prev_len:]
 
     # --- RUTINAS DE ENTORNO ---
     if intenciones.get("rutinas"):
@@ -2018,6 +2021,37 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
             tipo_intencion_principal = "rag_tecnico"
             print(f"✅ [RAG] {len(contexto_recuperado)} fragmentos recuperados para el System Prompt.")
 
+    # --- CONSULTA AL GRAFO ESTRUCTURAL (RELATE BY NEO4J) ---
+    bloque_grafo_estructural = None
+    archivos_turno_grafo: list[str] = []
+    if not intenciones.get("guia_capacidades"):
+        try:
+            import core.memoria_grafo as memoria_grafo
+
+            archivos_turno_grafo = memoria_grafo.extraer_archivos_relevantes(
+                mensaje_real, salida_git_turno
+            )
+            debe_consultar_grafo = bool(
+                intenciones.get("codigo_bruto")
+                or intenciones.get("git")
+                or intenciones.get("memoria_tecnica")
+                or archivos_turno_grafo
+            )
+            if debe_consultar_grafo:
+                ruta_repo_grafo = database.obtener_proyecto_git_activo(sesion_id)
+                ctx_grafo = memoria_grafo.consultar_grafo_estructural(
+                    mensaje=mensaje_real,
+                    contexto_git=salida_git_turno,
+                    ruta_repo_activo=ruta_repo_grafo,
+                    archivos_preextraidos=archivos_turno_grafo,
+                    lang="es",
+                )
+                if ctx_grafo:
+                    bloque_grafo_estructural = ctx_grafo
+                    print("🕸️ [Relate Graph] Contexto estructural inyectado al System Prompt.")
+        except Exception as e:
+            print(f"⚠️ [Relate Graph] Fallback silencioso en consulta: {e}")
+
     # --- FASE 8 — GUÍA DE CAPACIDADES ---
     if intenciones.get("guia_capacidades"):
         for clave in ("abrir_app", "estado_pc", "git", "guardar_git", "codigo", "web", "vision", "clima", "calendario", "memoria_tecnica", "memorizar_documento", "hora", "rutinas", "codigo_pesado", "entorno_iot"):
@@ -2039,6 +2073,7 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
         intencion_detectada=tipo_intencion_principal,
         contexto_rag=contexto_recuperado,
         sesion_id=sesion_id,
+        contexto_grafo=bloque_grafo_estructural,
     )
 
     tokens_totales = estimar_tokens(instrucciones_sistema) + estimar_tokens(contexto_historico)
@@ -2112,6 +2147,20 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
     if texto_respuesta:
         # 4. Guardamos la respuesta final en la sesión correcta
         database.guardar_mensaje("model", texto_respuesta, sesion_id=sesion_id)
+
+        if archivos_turno_grafo:
+            try:
+                import core.memoria_grafo as memoria_grafo
+
+                memoria_grafo.registrar_traza_grafo_async(
+                    sesion_id=sesion_id,
+                    titulo=mensaje_real[:80],
+                    archivos=archivos_turno_grafo,
+                    ruta_repo_activo=database.obtener_proyecto_git_activo(sesion_id),
+                )
+            except Exception:
+                pass
+
         etiqueta_modelo = f"/{modelo_nube_seleccionado}" if modelo_nube_seleccionado else ""
         print(f"\n🤖 L-IA ({ruta_elegida}{etiqueta_modelo}): {texto_respuesta}\n")
         return texto_respuesta, ruta_elegida

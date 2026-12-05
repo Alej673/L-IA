@@ -31,6 +31,14 @@ SQLITE_DB_PATH = CARPETA_DATA / "lia_memory.db"
 CHROMA_DB_PATH = CARPETA_DATA / "lia_chroma_db"
 CARPETA_INGESTAS = CARPETA_DATA / "ingestas"
 
+# --- Integración externa: Relate Context Graph ---
+GRAPH_ROOT_DEFAULT = BASE_DIR.parent.parent / "lia-context-graph"
+GRAPH_APP_FILE_REL = Path("web") / "app.py"
+GRAPH_VENV_CANDIDATES_REL = (
+    Path("venv") / "Scripts" / "python.exe",
+    Path("venv") / "bin" / "python",
+)
+
 # --- 3. Carpetas que el programa puede crear solo ---
 # (sonidos/ y config/ NO se crean: si faltan, es un error real que debes ver)
 for _carpeta in (CARPETA_TEMP_AUDIO, CARPETA_DATA, CARPETA_INGESTAS):

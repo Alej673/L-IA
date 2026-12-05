@@ -183,6 +183,21 @@ PATRON_CRUZAR_MEMORIA_TECNICA = re.compile(
     re.IGNORECASE
 )
 
+PATRON_ARCHIVOS_CODIGO = re.compile(
+    r"(?:[\w./\\-]+[/\\])?[\w.-]+\.(?:py|go|js|ts|jsx|tsx|html|css|sql|json|md|rl)\b",
+    re.IGNORECASE,
+)
+
+def extraer_archivos_codigo(texto: str, limite: int = 6) -> list[str]:
+    """Extrae rutas/nombres únicos de archivos de código desde un texto o salida Git."""
+    encontrados = PATRON_ARCHIVOS_CODIGO.findall(texto or "")
+    limpios: list[str] = []
+    for item in encontrados:
+        normalizado = item.replace("\\", "/").lstrip("./")
+        if normalizado and normalizado not in limpios:
+            limpios.append(normalizado)
+    return limpios[:limite]
+
 
 def evaluar_hostilidad(mensaje_lower: str) -> int:
     """Evalúa la hostilidad del texto para el sistema de corrupción (karma)."""

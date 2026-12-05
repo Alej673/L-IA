@@ -429,6 +429,9 @@ async def lifespan(_: FastAPI):
     database.inicializar_base_datos()
     _detener_daemons.clear()
     orquestador.iniciar()
+    from core import memoria_grafo
+    if memoria_grafo.iniciar_servicio_grafo():
+        logger.info("[Relate Graph] Servicio de grafo activo en puerto 8090.")
     if config.RADAR_VOZ_AUTOSTART:
         threading.Thread(
             target=daemon_escucha_activa, args=(_detener_daemons,), name="daemon-voz", daemon=True
@@ -445,6 +448,7 @@ async def lifespan(_: FastAPI):
         # Apagado (también si el arranque se interrumpe)
         _detener_daemons.set()
         orquestador.detener()
+        memoria_grafo.detener_servicio_grafo()
 
 
 app = FastAPI(title="L-IA API Bridge", version="3.4.0", lifespan=lifespan)
