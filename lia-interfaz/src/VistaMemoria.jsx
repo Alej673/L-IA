@@ -17,6 +17,7 @@ export default function VistaMemoria({
   const [servidorVerificado, setServidorVerificado] = useState(false);
   const [iframeListo, setIframeListo] = useState(false);
   const [errorServidor, setErrorServidor] = useState(false);
+  const [cacheBust, setCacheBust] = useState(0);
 
   const faseRef = useRef('cerrado');
   const tieneOrigenPxRef = useRef(false);
@@ -58,8 +59,9 @@ export default function VistaMemoria({
     const timeoutId = setTimeout(() => ctrl.abort(), timeoutMs);
 
     try {
-      await fetch(`${GRAPH_URL}/api/graph`, {
+      await fetch(`${GRAPH_URL}/api/graph?t=${Date.now()}`, {
         mode: 'no-cors',
+        cache: 'no-store',
         signal: ctrl.signal,
       });
       return true;
@@ -80,6 +82,7 @@ export default function VistaMemoria({
     setErrorServidor(false);
     setIframeListo(false);
     setServidorVerificado(false);
+    setCacheBust(Date.now());
 
     // 1. Anclamos origen absoluto en el monitor sobre el núcleo real y cubrimos el HUD antes de maximizar
     const nucleoEl = document.querySelector('.nucleo-lia .centro-nucleo');
@@ -214,7 +217,8 @@ export default function VistaMemoria({
       >
         {servidorVerificado && !errorServidor && (
           <iframe
-            src={GRAPH_URL}
+            key={cacheBust}
+            src={`${GRAPH_URL}/?v=${cacheBust}`}
             title="L-IA Context Graph"
             className={`vista-memoria-iframe ${iframeListo ? 'cargado' : ''}`}
             onLoad={() => setIframeListo(true)}

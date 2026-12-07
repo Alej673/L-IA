@@ -121,6 +121,15 @@ PATRONES_CLAVE["forzar_pro"] = re.compile(
     re.IGNORECASE
 )
 
+# Contexto relacional en Relate (lia-context-graph): impacto, dependencias y decisiones sobre archivos/repos
+PATRONES_CLAVE["grafo_contexto"] = re.compile(
+    r'\b(?:radio\s+de\s+impacto|blast\s+radius|grafo\s+de\s+(?:contexto|dependencias|memoria)'
+    r'|dependencias\s+(?:de|entre)|acoplad[oa]s?\s+(?:a|con)|qu[eé]\s+(?:archivos|m[oó]dulos)\s+(?:afecta|toca|rompe)'
+    r'|decisiones\s+arquitect[oó]nicas|historial\s+de\s+decisiones|guardrails?\s+(?:de|para)'
+    r'|hotspots?\s+(?:del\s+repo|de\s+c[oó]digo))\b',
+    re.IGNORECASE,
+)
+
 _VERBOS_CODIGO_PESADO = (
     r'(?:refactoriz|reestructur|reescrib|reescrit|migr|redise[ñn]|moderniz|'
     r'reorganiz|audit|analiz|revis)\w*'
@@ -255,5 +264,23 @@ def detectar_intenciones(mensaje_lower: str) -> dict:
     # Anti-colisión: consultas a la memoria técnica que mencionan "CPU/RAM" no son diagnóstico live.
     if intenciones.get("memoria_tecnica"):
         intenciones["estado_pc"] = False
+
+    # 1. Si menciona explícitamente un archivo de código (.py, .go, .jsx, etc.) junto con
+    #    verbos de impacto/relación/historial, activa grafo_contexto aunque no diga "blast radius".
+    if (
+        not intenciones.get("grafo_contexto")
+        and PATRON_ARCHIVOS_CODIGO.search(mensaje_lower)
+        and re.search(
+            r'\b(?:impacto|afecta|acoplad\w*|depend\w*|relaci[oó]n\w*|decision\w*|historial|por\s+qu[eé]\s+se\s+(?:cambi[oó]|us[oó]|hizo)|qu[eé]\s+pasa\s+si\s+(?:modifico|cambio|toco))\b',
+            mensaje_lower,
+        )
+    ):
+        intenciones["grafo_contexto"] = True
+
+    # 2. Anti-colisión: si está pidiendo análisis de impacto/grafo sobre un archivo concreto,
+    #    no dispares búsqueda de archivos perdidos en disco (Go buscador) ni búsqueda web.
+    if intenciones.get("grafo_contexto"):
+        intenciones["buscar_archivo"] = False
+        intenciones["web"] = False
 
     return intenciones
