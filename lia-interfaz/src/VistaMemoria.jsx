@@ -50,7 +50,7 @@ export default function VistaMemoria({
     return id;
   }, []);
 
-  const verificarServidorGrafo = useCallback(async (timeoutMs = 1500) => {
+  const verificarServidorGrafo = useCallback(async (timeoutMs = 3500) => {
     if (fetchAbortRef.current) {
       fetchAbortRef.current.abort();
     }
@@ -59,7 +59,7 @@ export default function VistaMemoria({
     const timeoutId = setTimeout(() => ctrl.abort(), timeoutMs);
 
     try {
-      await fetch(`${GRAPH_URL}/api/graph?t=${Date.now()}`, {
+      await fetch(`${GRAPH_URL}/?ping=${Date.now()}`, {
         mode: 'no-cors',
         cache: 'no-store',
         signal: ctrl.signal,
@@ -110,12 +110,17 @@ export default function VistaMemoria({
 
     if (miSesion !== sesionIdRef.current) return;
 
-    setErrorServidor(!disponible);
-    setServidorVerificado(true);
-
     // 3. Esperamos ~110ms a que Windows estabilice el maximize y deslizamos la esfera al centro
     programar(() => {
       if (miSesion !== sesionIdRef.current) return;
+      setErrorServidor(!disponible);
+      setServidorVerificado(true);
+      if (disponible) {
+        programar(() => {
+          if (miSesion !== sesionIdRef.current) return;
+          setIframeListo(true);
+        }, 1200);
+      }
       if (tieneOrigenPxRef.current) {
         setCentroDestino({
           x: `${window.innerWidth / 2}px`,
@@ -139,6 +144,26 @@ export default function VistaMemoria({
       }, 550);
     }, 110);
   }, [actualizarFase, limpiarTimers, programar, verificarServidorGrafo]);
+
+  const reintentarServidor = useCallback(async () => {
+    const miSesion = sesionIdRef.current;
+    setErrorServidor(false);
+    setIframeListo(false);
+    setServidorVerificado(false);
+    setCacheBust(Date.now());
+
+    const disponible = await verificarServidorGrafo();
+    if (miSesion !== sesionIdRef.current) return;
+
+    setErrorServidor(!disponible);
+    setServidorVerificado(true);
+    if (disponible) {
+      programar(() => {
+        if (miSesion !== sesionIdRef.current) return;
+        setIframeListo(true);
+      }, 1200);
+    }
+  }, [programar, verificarServidorGrafo]);
 
   const iniciarSalida = useCallback(() => {
     if (faseRef.current === 'saliendo' || faseRef.current === 'cerrado') return;
@@ -208,11 +233,8 @@ export default function VistaMemoria({
       {/* CAPA FONDO: Grafo Relate / Neo4j en localhost:8090 */}
       <motion.div
         className="vista-memoria-grafo-capa"
-        initial={{ opacity: 0, scale: 0.88 }}
-        animate={{
-          opacity: estaDentro ? 1 : 0,
-          scale: estaDentro ? 1 : 0.88,
-        }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: estaDentro ? 1 : 0 }}
         transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
       >
         {servidorVerificado && !errorServidor && (
@@ -222,6 +244,7 @@ export default function VistaMemoria({
             title="L-IA Context Graph"
             className={`vista-memoria-iframe ${iframeListo ? 'cargado' : ''}`}
             onLoad={() => setIframeListo(true)}
+            onError={() => setIframeListo(true)}
           />
         )}
 
@@ -229,6 +252,9 @@ export default function VistaMemoria({
           <div className="vista-memoria-fallback">
             <p>Núcleo de memoria desconectado en <code>{GRAPH_URL}</code></p>
             <span>Levanta el servidor de lia-context-graph (puerto 8090) e intenta de nuevo.</span>
+            <button type="button" className="btn-reintentar-memoria" onClick={reintentarServidor}>
+              Reintentar conexión
+            </button>
           </div>
         )}
       </motion.div>

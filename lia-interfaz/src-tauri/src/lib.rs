@@ -45,6 +45,12 @@ fn abrir_vista_memoria(app: tauri::AppHandle) {
         let _ = main_window.set_resizable(true);
         std::thread::sleep(std::time::Duration::from_millis(50));
         let _ = main_window.maximize();
+        for _ in 0..10 {
+            if main_window.is_maximized().unwrap_or(false) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
     }
 }
 

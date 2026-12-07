@@ -10,13 +10,14 @@
   position: absolute;
   inset: 0;
   z-index: 1;
-  will-change: transform, opacity;
 }
 
 .vista-memoria-iframe {
+  display: block;
   width: 100%;
   height: 100%;
   border: none;
+  background: #080c14;
   opacity: 0;
   transition: opacity 0.35s ease;
 }
@@ -85,4 +86,22 @@
   background: rgba(103, 232, 249, 0.1);
   padding: 2px 8px;
   border-radius: 6px;
+}
+
+.btn-reintentar-memoria {
+  margin-top: 8px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(13, 21, 38, 0.88);
+  color: #67e8f9;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.85rem;
+  transition: all 0.2s ease;
+}
+
+.btn-reintentar-memoria:hover {
+  background: rgba(103, 232, 249, 0.15);
+  border-color: #67e8f9;
 }
