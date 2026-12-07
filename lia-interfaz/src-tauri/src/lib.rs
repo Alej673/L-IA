@@ -38,13 +38,36 @@ fn restaurar_ventana(app: tauri::AppHandle) {
     //     let _ = overlay.hide();
     // }
 }
+
+#[tauri::command]
+fn abrir_vista_memoria(app: tauri::AppHandle) {
+    if let Some(main_window) = app.get_webview_window("main") {
+        let _ = main_window.set_resizable(true);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = main_window.maximize();
+    }
+}
+
+#[tauri::command]
+fn cerrar_vista_memoria(app: tauri::AppHandle) {
+    if let Some(main_window) = app.get_webview_window("main") {
+        let _ = main_window.unmaximize();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = main_window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+            width: 450.0,
+            height: 700.0,
+        }));
+        let _ = main_window.set_resizable(false);
+    }
+}   
+
 // ------------------------------------------
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         // 0. Registrar los comandos para que React pueda llamarlos
-        .invoke_handler(tauri::generate_handler![activar_modo_invasivo, restaurar_ventana])
+        .invoke_handler(tauri::generate_handler![activar_modo_invasivo, restaurar_ventana, abrir_vista_memoria, cerrar_vista_memoria])
         // Plugins existentes
         .plugin(tauri_plugin_log::Builder::default().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

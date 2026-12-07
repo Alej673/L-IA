@@ -1,0 +1,88 @@
+.vista-memoria-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9500; /* Encima del HUD, debajo de ColapsoSistema (9999) */
+  background-color: #090d16;
+  overflow: hidden;
+}
+
+.vista-memoria-grafo-capa {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  will-change: transform, opacity;
+}
+
+.vista-memoria-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+.vista-memoria-iframe.cargado {
+  opacity: 1;
+}
+
+.vista-memoria-telon {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: radial-gradient(circle at center, #0d1526 0%, #090d16 100%);
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.nucleo-svg-fantasma {
+  position: fixed;
+  width: 220px;
+  height: 220px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+/* Botón discreto fijo sobre el overlay para volver al HUD */
+.btn-salir-memoria {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 50;
+  background: rgba(13, 21, 38, 0.88);
+  color: #67e8f9;
+  border: 1px solid rgba(103, 232, 249, 0.35);
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  -webkit-app-region: no-drag;
+  transition: all 0.2s ease;
+}
+
+.btn-salir-memoria:hover {
+  background: rgba(103, 232, 249, 0.15);
+  border-color: #67e8f9;
+}
+
+.vista-memoria-fallback {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #94a3b8;
+  font-size: 0.95rem;
+  text-align: center;
+  padding: 20px;
+}
+
+.vista-memoria-fallback code {
+  color: #67e8f9;
+  background: rgba(103, 232, 249, 0.1);
+  padding: 2px 8px;
+  border-radius: 6px;
+}

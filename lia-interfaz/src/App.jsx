@@ -7,7 +7,8 @@ import { Mic, Paperclip, Terminal, Upload, AlertTriangle, ShieldAlert, MessageSq
 import { motion, AnimatePresence, useDragControls } from 'framer-motion'
 import NucleoLIA from './NucleoLIA'
 import ColapsoSistema from './ColapsoSistema'
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '@tauri-apps/api/core'
+import VistaMemoria from './VistaMemoria';
 
 const API = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:10500'
 
@@ -198,6 +199,14 @@ export default function App() {
   const [vozGlobal, setVozGlobal] = useState(false)
   const [modoColapso, setModoColapso] = useState(false);
   const [comandoColapso, setComandoColapso] = useState(null);
+  const [memoriaAbierta, setMemoriaAbierta] = useState(false);
+  const cerrarMemoria = useCallback(() => setMemoriaAbierta(false), []);
+
+  useEffect(() => {
+    if (modoColapso && memoriaAbierta) {
+      setMemoriaAbierta(false);
+    }
+  }, [modoColapso, memoriaAbierta]);
 
   // ==========================================
   // BOTÓN DEBUG: LLAMAR AL GUION DE FORMA SILENCIOSA-ELIMINAR DESPUES DE PRUEBAS
@@ -1173,14 +1182,24 @@ export default function App() {
           {vozGlobal ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
 
-        <NucleoLIA
-          estado={estadoLIA}
-          mensajeEspera={mensajeEspera}
-          modoColapso={modoColapso}
-          onInteraccion={manejarInteraccionNucleo}
-          semaforoVisual={semaforo.activa ? 'seguridad' : semaforoArchivos.activa ? 'archivos' : null}
-          feedbackDecision={feedbackDecision}
-        />
+        <div
+          style={{ flexShrink: 0 }}
+          onClickCapture={(e) => {
+            if (e.ctrlKey && e.button === 0 && !modoColapso) {
+              e.stopPropagation();
+              setMemoriaAbierta(true);
+            }
+          }}
+        >
+          <NucleoLIA
+            estado={estadoLIA}
+            mensajeEspera={mensajeEspera}
+            modoColapso={modoColapso}
+            onInteraccion={manejarInteraccionNucleo}
+            semaforoVisual={semaforo.activa ? 'seguridad' : semaforoArchivos.activa ? 'archivos' : null}
+            feedbackDecision={feedbackDecision}
+          />
+        </div>
         {/* INDICADOR DE WORKSPACE ACTIVO */}
         <AnimatePresence>
           {workspaceActivo && (
@@ -1308,6 +1327,16 @@ export default function App() {
             </button>
           )}
         </form>
+        <div className="pie-memoria-hint">
+          <button
+            type="button"
+            className="link-ver-memoria"
+            onClick={() => !modoColapso && setMemoriaAbierta(true)}
+            title="Explorar grafo de memoria (Ctrl + Clic en el núcleo)"
+          >
+            ◈ VER MEMORIA
+          </button>
+        </div>
       </div>
 
       {/* PANEL DERECHO */}
@@ -1318,6 +1347,13 @@ export default function App() {
           Esperando telemetría...
         </div>
       </div>
+
+      {/* PORTAL AL GRAFO DE MEMORIA */}
+      <VistaMemoria
+        abierta={memoriaAbierta}
+        onCerrar={cerrarMemoria}
+        omitirRestaurarVentana={modoColapso}
+      />
     </div>
   )
 }
