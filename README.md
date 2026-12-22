@@ -214,12 +214,22 @@ python -m venv venv
 venv\Scripts\activate
 # Linux/Mac:
 source venv/bin/activate
-
-# Instala las dependencias Python del proyecto (si dispones de requirements.txt):
-pip install -r requirements.txt
 ```
 
-> **Nota:** actualmente `requirements.txt` no está versionado en la raíz del repositorio; asegúrate de tener instaladas las librerías del backend (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`, `pytest`). Para levantar únicamente el entorno ligero de pruebas unitarias, puedes instalar `requirements-test.txt` ubicado en la raíz (`pip install -r requirements-test.txt`).
+**Entorno completo (backend + voz + RAG en Windows/CUDA):**
+
+```bash
+# 1. Instala primero PyTorch con soporte CUDA 12.1 (GPU NVIDIA):
+python -m pip install torch==2.5.1+cu121 torchaudio==2.5.1+cu121 torchvision==0.20.1+cu121 --index-url https://download.pytorch.org/whl/cu121
+
+# 2. Instala el resto de dependencias desde el snapshot (si dispones de requirements_backup.txt):
+python -m pip install -r requirements_backup.txt --no-deps
+```
+
+**Nota sobre dependencias y CI:**
+
+- `requirements-test.txt` (en la raíz) contiene únicamente el entorno ligero para ejecutar la suite unitaria (`pip install -r requirements-test.txt`), utilizado por el pipeline de GitHub Actions.
+- El stack completo local (`fastapi`, `uvicorn`, `ollama`, `google-genai`, `chromadb`, `sentence-transformers`, `kokoro`, `edge-tts`, `google-cloud-texttospeech`, `faster-whisper`, `vosk`, `sounddevice`, `soundfile`, `pygame`, `pygetwindow`, `mss`, `pillow`, `requests`, `python-dotenv`, `python-docx`, `PyPDF2`, `pyperclip`, `tinytuya`, `pytest`) incluye paquetes específicos de Windows y un conflicto conocido de `protobuf` entre `descript-audiotools` (`<5.0.0`, transitiva de `parler_tts` / `descript-audio-codec`) y las librerías de Google (`>=6.33.5`). Por eso se recomienda mantener el lock completo separado (`requirements_backup.txt` con `--no-deps`) y no reemplazar `requirements-test.txt`.
 
 ### 3. Configuración de API Keys
 
