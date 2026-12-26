@@ -32,7 +32,7 @@ CHROMA_DB_PATH = CARPETA_DATA / "lia_chroma_db"
 CARPETA_INGESTAS = CARPETA_DATA / "ingestas"
 
 # --- Integración externa: Relate Context Graph ---
-GRAPH_ROOT_DEFAULT = BASE_DIR.parent.parent / "lia-context-graph"
+GRAPH_ROOT_DEFAULT = BASE_DIR.parent / "lia-context-graph"
 GRAPH_APP_FILE_REL = Path("web") / "app.py"
 GRAPH_VENV_CANDIDATES_REL = (
     Path("venv") / "Scripts" / "python.exe",

@@ -254,11 +254,17 @@ def llamar_ollama_seguro(modelo, messages, stream=False, options=None, keep_aliv
 # ==========================================
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
+client = genai.Client(api_key=api_key) if api_key else None
 
-if not api_key:
-    raise ValueError("❌ No se encontró la variable GEMINI_API_KEY")
 
-client = genai.Client(api_key=api_key)
+def _obtener_cliente_gemini():
+    """Devuelve el cliente de Gemini o None si no hay API key configurada."""
+    global client
+    if client is None:
+        key = os.getenv("GEMINI_API_KEY")
+        if key:
+            client = genai.Client(api_key=key)
+    return client
 
 # ==========================================
 # 1.5 ESTIMADOR DE TOKENS Y LÍMITES (Semáforo v3)
@@ -823,6 +829,13 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
     etiqueta = "Nube/Pro" if modelo_nube == config.MODELO_NUBE_PRO else "Nube"
     print(f"\n[☁️ Enrutando a la Nube ({modelo_nube})...]")
 
+    gemini_client = _obtener_cliente_gemini()
+    if gemini_client is None:
+        return _reportar_error(
+            "🛑 [L-IA Nube]: No se encontró GEMINI_API_KEY. Configúrala en .env o usa el modo Local.",
+            callback_stream,
+        )
+
     if usar_vision:
         contexto_historico += (
             "\n\n[FUENTE_DEL_CONTENIDO: CAPTURA DE PANTALLA — vista parcial de lo visible "
@@ -857,7 +870,7 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
 
         def _accion_web():
             print("\n🤖 L-IA (Nube, streaming real desde el primer token)...")
-            stream = client.models.generate_content_stream(
+            stream = gemini_client.models.generate_content_stream(
                 model=modelo_nube,
                 contents=contenidos_api,
                 config={"tools": [{"google_search": {}}]}
@@ -877,7 +890,7 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
     if not usar_herramientas:
         def _accion_directa():
             print(f"\n🤖 L-IA (Nube/{modelo_nube}, streaming directo desde el primer token)...")
-            stream = client.models.generate_content_stream(
+            stream = gemini_client.models.generate_content_stream(
                 model=modelo_nube,
                 contents=contenidos_api
             )
@@ -907,7 +920,7 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
         # PASO 1: llamada SIN streaming, solo para detectar de forma fiable si
         # Gemini quiere ejecutar una herramienta (los tool-calls no llegan
         # bien fragmentados en modo streaming).
-        response = client.models.generate_content(
+        response = gemini_client.models.generate_content(
             model=modelo_nube,
             contents=contenidos_api,
             config=config_deteccion,
@@ -937,7 +950,7 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
             # lenguaje natural SÍ va con streaming real, para que voz y GUI
             # se comporten igual que en Local.
             print("\n🤖 L-IA (Nube, streaming post-herramienta)...")
-            stream = client.models.generate_content_stream(
+            stream = gemini_client.models.generate_content_stream(
                 model=modelo_nube,
                 contents=contenidos_finales,
             )
@@ -947,7 +960,7 @@ def responder_con_nube(instrucciones_sistema, contexto_historico, usar_vision, b
                 motor=motor_voz,
                 callback_stream=_stream_contado,
                 usar_voz=usar_voz,
-            )   
+            )
 
         # Sin tool-call: la llamada del PASO 1 ya trajo la respuesta completa.
         # Se reutiliza ese texto (troceado en oraciones para hablar en
@@ -1305,21 +1318,15 @@ def _ejecutar_guardado_git(mensaje_real, msg_lower, callback_ui=None, sesion_id=
     print(f"\n🧠 [L-IA analizando código en '{ruta}' para crear el commit...]")
 
     try:
-        proc_status = subprocess.run(['git', 'status', '--short'], cwd=ruta, capture_output=True, text=True, encoding='utf-8', timeout=20)
-        status = proc_status.stdout if proc_status.stdout else ""
-
-        if not status.strip():
+        contexto_git = tools.leer_cambios_git(ruta)
+        if not contexto_git or contexto_git == "Respuesta vacía.":
+            return f"Error: Go (/git/cambios) devolvió una respuesta vacía para '{ruta}'."
+        if contexto_git.startswith(("Error desde Go:", "Error conectando a Go", "Error: La ruta")):
+            return f"🛑 **No se pudo leer el repositorio vía Go:**\n\n{contexto_git}"
+        if contexto_git.strip() == "No hay cambios pendientes en este repositorio.":
             return f"Alejandro, revisé la carpeta {ruta} y no hay ningún cambio para guardar."
-
-        proc_diff = subprocess.run(['git', 'diff', 'HEAD'], cwd=ruta, capture_output=True, text=True, encoding='utf-8', timeout=20)
-        diff = proc_diff.stdout if proc_diff.stdout else ""
-
-        # Corte seguro: diff ahora siempre es un string, incluso si está vacío.
-        contexto_git = f"ESTADO DE ARCHIVOS:\n{status}\n\nDIFERENCIAS DE CÓDIGO:\n{diff[:1500]}"
-    except subprocess.TimeoutExpired:
-        return f"⏱️ Error: Git excedió el tiempo límite de 20s leyendo cambios en '{ruta}'."
     except Exception as e:
-        return f"Error leyendo el estado de Git: {e}"
+        return f"Error leyendo el estado de Git vía Go: {e}"
 
     prompt_commit = (
         f"Eres un desarrollador experto. Basado en el siguiente reporte de Git:\n\n{contexto_git}\n\n"
@@ -1502,7 +1509,7 @@ def asimilar_documento_maestro(ruta_absoluta: str, origen_texto: str = "archivo"
 
     # 2. Generar Micro-Resumen (Atención a corto plazo)
     datos = tools.leer_archivo_local(ruta_absoluta)
-    texto_a_vectorizar = datos.get("contenido", "")
+    texto_a_vectorizar = datos.get("contenido", "") if isinstance(datos, dict) else ""
     fragmento_resumen = texto_a_vectorizar[:3000]
     
     prompt_resumen = (
@@ -2032,7 +2039,8 @@ def _procesar_mensaje(mensaje_usuario, callback_ui, callback_stream, callback_es
                 mensaje_real, salida_git_turno
             )
             debe_consultar_grafo = bool(
-                intenciones.get("codigo_bruto")
+                intenciones.get("grafo_contexto")
+                or intenciones.get("codigo_bruto")
                 or intenciones.get("git")
                 or intenciones.get("memoria_tecnica")
                 or archivos_turno_grafo

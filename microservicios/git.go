@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type GitRequest struct {
@@ -17,6 +19,17 @@ type GitRequest struct {
 type GitResponse struct {
 	Resultado string `json:"resultado"`
 	Error     string `json:"error"`
+}
+
+const gitCmdTimeout = 15 * time.Second
+
+func ejecutarGitConTimeout(ruta string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitCmdTimeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = ruta
+	return cmd.CombinedOutput()
 }
 
 // compactarDiff filtra el ruido de cabeceras Git y conserva solo archivo, hunks y líneas +/-
@@ -47,7 +60,11 @@ func compactarDiff(diffCrudo string) string {
 
 func getGitStatus(w http.ResponseWriter, r *http.Request) {
 	var req GitRequest
-	json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(GitResponse{Error: "JSON inválido en la petición."})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 
 	gitPath := filepath.Join(req.Ruta, ".git")
@@ -56,17 +73,13 @@ func getGitStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cmdStatus := exec.Command("git", "status", "--short")
-	cmdStatus.Dir = req.Ruta
-	outStatus, err := cmdStatus.CombinedOutput()
+	outStatus, err := ejecutarGitConTimeout(req.Ruta, "status", "--short")
 	if err != nil {
 		json.NewEncoder(w).Encode(GitResponse{Error: fmt.Sprintf("Error ejecutando git status: %s", err.Error())})
 		return
 	}
 
-	cmdLog := exec.Command("git", "log", "-3", "--oneline")
-	cmdLog.Dir = req.Ruta
-	outLog, _ := cmdLog.CombinedOutput()
+	outLog, _ := ejecutarGitConTimeout(req.Ruta, "log", "-3", "--oneline")
 
 	resultadoFinal := fmt.Sprintf("=== ESTADO DEL REPOSITORIO (%s) ===\n%s\n=== ÚLTIMOS COMMITS (Historial reciente) ===\n%s",
 		req.Ruta, string(outStatus), string(outLog))
@@ -76,7 +89,11 @@ func getGitStatus(w http.ResponseWriter, r *http.Request) {
 
 func getGitCambios(w http.ResponseWriter, r *http.Request) {
 	var req GitRequest
-	json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(GitResponse{Error: "JSON inválido en la petición."})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 
 	gitPath := filepath.Join(req.Ruta, ".git")
@@ -85,9 +102,11 @@ func getGitCambios(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cmdStatus := exec.Command("git", "status", "--porcelain")
-	cmdStatus.Dir = req.Ruta
-	outStatus, _ := cmdStatus.CombinedOutput()
+	outStatus, err := ejecutarGitConTimeout(req.Ruta, "status", "--porcelain")
+	if err != nil {
+		json.NewEncoder(w).Encode(GitResponse{Error: fmt.Sprintf("Error ejecutando git status: %s", err.Error())})
+		return
+	}
 
 	if len(strings.TrimSpace(string(outStatus))) == 0 {
 		json.NewEncoder(w).Encode(GitResponse{Resultado: "No hay cambios pendientes en este repositorio."})
@@ -95,24 +114,15 @@ func getGitCambios(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 1. Mapa global de todos los archivos modificados e impacto de líneas (--stat)
-	cmdStat := exec.Command("git", "diff", "HEAD", "--stat")
-	cmdStat.Dir = req.Ruta
-	outStat, errStat := cmdStat.CombinedOutput()
+	outStat, errStat := ejecutarGitConTimeout(req.Ruta, "diff", "HEAD", "--stat")
 	if errStat != nil {
 		// Fallback por si es un repo recién inicializado sin primer commit (sin HEAD)
-		cmdStat = exec.Command("git", "diff", "--stat")
-		cmdStat.Dir = req.Ruta
-		outStat, _ = cmdStat.CombinedOutput()
+		outStat, _ = ejecutarGitConTimeout(req.Ruta, "diff", "--stat")
 	}
 
 	// 2. Diff unificado con solo 1 línea de contexto (-U1) para unstaged y staged
-	cmdDiff := exec.Command("git", "diff", "-U1")
-	cmdDiff.Dir = req.Ruta
-	outDiff, _ := cmdDiff.CombinedOutput()
-
-	cmdDiffCached := exec.Command("git", "diff", "--cached", "-U1")
-	cmdDiffCached.Dir = req.Ruta
-	outDiffCached, _ := cmdDiffCached.CombinedOutput()
+	outDiff, _ := ejecutarGitConTimeout(req.Ruta, "diff", "-U1")
+	outDiffCached, _ := ejecutarGitConTimeout(req.Ruta, "diff", "--cached", "-U1")
 
 	diffCompacto := compactarDiff(string(outDiff)) + compactarDiff(string(outDiffCached))
 
