@@ -607,48 +607,58 @@ def leer_archivo_local(ruta_archivo: str, busqueda_automatica=False, callback_ar
 def obtener_estado_sistema() -> str:
     """
     Herramienta de Nivel 0.
-    Consulta al microservicio en Go (puerto 10001) y tonifica la respuesta para L-IA.
+    Consulta al microservicio en Go (127.0.0.1:10510) y devuelve los datos crudos + alertas.
     """
     try:
-        # 1. Petición ultra rápida al microservicio de Go
-        respuesta = requests.get("http://localhost:10510/sistema", timeout=2)
+        respuesta = requests.get("http://127.0.0.1:10510/sistema", timeout=4)
         datos = respuesta.json()
-        
-        cpu = datos.get('cpu', 'Desconocido')
-        ram = datos.get('ram', 'Desconocido')
-        top_apps = datos.get('top_apps', 'Desconocido')
-        
-        # 2. Construir el reporte base frío
-        reporte = f"Uso de CPU: {cpu} | Uso de RAM: {ram} | Top Apps: {top_apps}"
-        
-        # 3. Tonificación (Inyección de contexto cognitivo)
-        # Extraemos el porcentaje de RAM de la cadena (ej. "96.0%")
-        match = re.search(r'\((\d+(\.\d+)?)%\)', ram)
-        if match:
-            porcentaje_ram = float(match.group(1))
-            
-            if porcentaje_ram > 85.0:
-                reporte += (
-                    "\n\n[DIRECTIVA INTERNA: Obligatorio: Primero dicta exactamente el % de CPU y los GB de RAM total usada. "
-                    "Segundo, menciona TODAS las aplicaciones del Top 3, no solo a ti misma (llama-server). "
-                    "Solo después de dar los datos técnicos precisos, puedes usar tu sarcasmo habitual para quejarte "
-                    "del nivel crítico de memoria y sugerir cerrar algo.]"
-                )
-            elif porcentaje_ram < 50.0:
-                reporte += (
-                    "\n\n[DIRECTIVA INTERNA PARA L-IA: El sistema está muy holgado de memoria. "
-                    "Puedes mencionar que estás relajada y tienes espacio de sobra para procesar.]"
-                )
-        
+
+        resumen_texto = datos.get("resumen_texto")
+        if resumen_texto:
+            reporte = resumen_texto
+        else:
+            cpu = datos.get("cpu", "Desconocido")
+            ram = datos.get("ram", "Desconocido")
+            top_apps = datos.get("top_apps", "Desconocido")
+            reporte = f"CPU: {cpu} | RAM: {ram} | Top Apps: {top_apps}"
+
+        mem_det = datos.get("memoria_detalle") or {}
+        gpu = datos.get("gpu") or {}
+        discos = datos.get("discos") or []
+
+        porcentaje_ram = mem_det.get("usada_pct")
+        if porcentaje_ram is None:
+            match = re.search(r"\((\d+(\.\d+)?)%\)", datos.get("ram", ""))
+            if match:
+                porcentaje_ram = float(match.group(1))
+
+        swap_pct = mem_det.get("swap_pct") or 0.0
+        vram_pct = gpu.get("vram_pct") or 0.0
+        temp_gpu = gpu.get("temperatura_c") or 0.0
+        discos_llenos = [d for d in discos if (d.get("usado_pct") or 0) >= 85.0]
+
+        alertas = []
+        if porcentaje_ram is not None and porcentaje_ram > 85.0:
+            alertas.append(f"RAM crítica ({porcentaje_ram:.1f}%)")
+        if swap_pct >= 50.0:
+            alertas.append(f"Swap/Pagefile elevado ({swap_pct:.1f}%)")
+        if gpu.get("disponible") and vram_pct >= 85.0:
+            alertas.append(f"VRAM casi llena ({vram_pct:.1f}%)")
+        if gpu.get("disponible") and temp_gpu >= 80.0:
+            alertas.append(f"GPU caliente ({temp_gpu:.0f}°C)")
+        if discos_llenos:
+            lista = ", ".join(f"{d.get('ruta')} ({d.get('usado_pct')}%)" for d in discos_llenos)
+            alertas.append(f"Discos al límite: {lista}")
+
+        if alertas:
+            reporte += f"\nAlertas activas: {' | '.join(alertas)}"
+        elif porcentaje_ram is not None and porcentaje_ram < 50.0:
+            reporte += "\nEstado general: holgado de memoria."
+
         return reporte
 
     except requests.exceptions.ConnectionError:
-        return (
-            "[DIRECTIVA ESTRICTA Y OBLIGATORIA: Tus sensores de hardware están APAGADOS. "
-            "Avisa a Alejandro con tu tono habitual que el microservicio en Go está desconectado "
-            "y exígele que inicie 'sensor.exe'. ESTÁ TOTALMENTE PROHIBIDO mencionar, inventar o justificar "
-            "datos de RAM, CPU o aplicaciones como llama-server. Termina tu respuesta inmediatamente.]"
-        )
+        return "ERROR: microservicio de hardware en Go (sensor.exe en 127.0.0.1:10510) desconectado. No hay datos disponibles."
     except Exception as e:
         return f"Error inesperado leyendo hardware: {e}"
 

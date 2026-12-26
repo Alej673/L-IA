@@ -282,5 +282,7 @@ def detectar_intenciones(mensaje_lower: str) -> dict:
     if intenciones.get("grafo_contexto"):
         intenciones["buscar_archivo"] = False
         intenciones["web"] = False
+        if not intenciones.get("guardar_git"):
+            intenciones["git"] = False  # usa la clave exacta de PATRONES_CLAVE si se llama distinto
 
     return intenciones
