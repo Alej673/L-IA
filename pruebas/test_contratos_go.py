@@ -14,26 +14,27 @@ class _DummyResponse:
 
 def test_obtener_estado_sistema_tonificacion_ram_y_malformada(monkeypatch):
     def _mock_get(payload):
-        monkeypatch.setattr(tools.requests, "get", lambda url, timeout=2: _DummyResponse(payload))
+        monkeypatch.setattr(tools.requests, "get", lambda url, timeout=4: _DummyResponse(payload))
 
     _mock_get({"cpu": "25.0%", "ram": "14.20GB de 16.00GB (88.8%)", "top_apps": "python.exe (10%)"})
     critico = tools.obtener_estado_sistema()
     assert "25.0%" in critico
     assert "python.exe" in critico
-    assert "[DIRECTIVA INTERNA:" in critico
+    assert "Alertas activas: RAM crítica (88.8%)" in critico
 
     _mock_get({"cpu": "12.0%", "ram": "6.72GB de 16.00GB (42.0%)", "top_apps": "code.exe (5%)"})
     holgado = tools.obtener_estado_sistema()
-    assert "[DIRECTIVA INTERNA PARA L-IA:" in holgado
+    assert "Estado general: holgado de memoria." in holgado
 
     _mock_get({"cpu": "40.0%", "ram": "10.40GB de 16.00GB (65.0%)", "top_apps": "chrome.exe (8%)"})
     normal = tools.obtener_estado_sistema()
-    assert "[DIRECTIVA INTERNA" not in normal
+    assert "Alertas activas:" not in normal
+    assert "Estado general:" not in normal
 
     _mock_get({"cpu": "10.0%", "ram": "Desconocido", "top_apps": "N/A"})
     sin_pct = tools.obtener_estado_sistema()
-    assert "Uso de CPU: 10.0%" in sin_pct
-    assert "[DIRECTIVA INTERNA" not in sin_pct
+    assert "CPU: 10.0%" in sin_pct
+    assert "Alertas activas:" not in sin_pct
 
 
 def test_obtener_estado_sistema_connection_error(monkeypatch):
@@ -42,9 +43,9 @@ def test_obtener_estado_sistema_connection_error(monkeypatch):
 
     monkeypatch.setattr(tools.requests, "get", _raise_conn)
     res = tools.obtener_estado_sistema()
-    assert "[DIRECTIVA ESTRICTA Y OBLIGATORIA:" in res
+    assert "ERROR: microservicio de hardware en Go" in res
     assert "sensor.exe" in res
-
+    assert "desconectado" in res
 
 def test_buscar_archivo_local_bloquea_secretos_sin_http(monkeypatch):
     llamado = False
