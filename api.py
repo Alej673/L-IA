@@ -1013,8 +1013,10 @@ for _router in (
     router_semaforo,
     router_chat,
     router_voz,
-    router_debug,
     router_interacciones,
     router_ingesta,
 ):
     app.include_router(_router)
+
+if os.getenv("LIA_DEBUG", "0").strip() == "1":
+    app.include_router(router_debug)

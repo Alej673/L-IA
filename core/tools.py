@@ -3,7 +3,6 @@ import json
 import shutil
 import difflib
 import subprocess
-import psutil
 import pyperclip
 import sys
 import re  # Necesario para dividir textos complejos

@@ -114,7 +114,6 @@ def consultar_memoria(consulta, n_resultados=config.MAX_RAG_RESULTS):
         metas_validas = []
 
         for i, distancia in enumerate(resultados['distances'][0]):
-            print(f"📊 [RAG Debug] Fragmento {i} - Distancia matemática calculada: {distancia}")
             if distancia <= config.SIMILARITY_THRESHOLD:
                 docs_validos.append(resultados['documents'][0][i])
                 metas_validas.append(resultados['metadatas'][0][i])

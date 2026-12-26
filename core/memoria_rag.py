@@ -2,7 +2,6 @@
 memoria_rag.py — Segundo Cerebro Vectorial de L-IA (ChromaDB)
 Solo administra textos crudos y vectores matemáticos. Operado al 100% en CPU.
 """
-import os
 import re
 from datetime import datetime
 import chromadb

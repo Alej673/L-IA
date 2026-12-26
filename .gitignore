@@ -31,6 +31,8 @@ captura_temp.jpg
 *.gif
 *.mp3
 *.wav
+!sfx_colapso/*.mp3
+!sfx_colapso/*.wav
 temp_audio/
 temp_rag/
 

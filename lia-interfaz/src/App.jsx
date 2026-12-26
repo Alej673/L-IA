@@ -961,6 +961,7 @@ export default function App() {
       )}
 
       {/* BOTÓN TEMPORAL DE PRUEBA DE COLAPSO */}
+      {import.meta.env.DEV && (
         <button
           type="button"
           className="hud-btn btn-debug-colapso"
@@ -969,6 +970,7 @@ export default function App() {
         >
           <ShieldAlert size={16} />
         </button>
+      )}
 
       {/* --- SIDEBAR MULTI-SESIÓN --- */}
       {sidebarAbierto && <div className="sidebar-backdrop" onClick={() => setSidebarAbierto(false)} />}
