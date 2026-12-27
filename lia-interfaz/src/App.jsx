@@ -24,7 +24,7 @@ const ESTADOS_VISUALES_BACKEND = new Set([
   'procesando_rag',
 ])
 
-const MENSAJE_INICIAL = 'L-IA v3.2.1 inicializada. Esperando directivas...'
+const MENSAJE_INICIAL = 'L-IA v4.0.0 inicializada. Esperando directivas...'
 
 const nuevoId = () =>
   (typeof crypto !== 'undefined' && crypto.randomUUID)
