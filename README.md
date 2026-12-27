@@ -5,7 +5,7 @@
 Asistente de escritorio con arquitectura híbrida que combina modelos de lenguaje locales y en la nube. Enruta cada tarea según su complejidad, prioriza el procesamiento local y delega cargas masivas a la nube. Controla el sistema operativo bajo un modelo de permisos supervisado por el usuario, decide de forma autónoma qué herramientas invocar (flujo agéntico), delega las tareas de bajo nivel a microservicios locales en Go y mantiene memoria técnica a largo plazo.
 
 [![Estado](https://img.shields.io/badge/estado-funcional-4ade80)](https://github.com/Alej673/L-IA)
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-3.4.0-00f2fe)](https://github.com/Alej673/L-IA)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-4.0.0-00f2fe)](https://github.com/Alej673/L-IA)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Go](https://img.shields.io/badge/Go-microservicios-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app/)
@@ -22,6 +22,7 @@ Un asistente personal que **no es un chatbot**. Es un sistema que:
 - **Recuerda**: memoria vectorial local (RAG con ChromaDB) sobre documentación técnica, sin depender de internet.
 - **Ve tu entorno**: detecta la ventana activa en Windows, lee el archivo en foco, busca archivos en el disco y mantiene un workspace persistente entre turnos.
 - **Delega lo pesado a Go**: microservicios locales compilados (telemetría del sistema, búsqueda concurrente de archivos, lectura de Git) para que Python no compita con el LLM por CPU y RAM.
+- **Conecta su memoria en grafo**: se integra por HTTP local con [lia-context-graph](https://github.com/Alej673/lia-context-graph) (Relate by Neo4j) y muestra el grafo en 3D dentro del HUD.
 - **Habla y escucha**: wake word con Vosk, transcripción local con `faster-whisper` y síntesis principal local con **Kokoro-82M** en CPU (con respaldo en **Edge-TTS** y Google Cloud TTS), además de controles tácticos de silencio por turno (`POST /voz/silenciar`) y cancelación inmediata de micrófono (`POST /escuchar/cancelar`).
 
 Todo optimizado para operar en hardware de gama media (**RTX 4050, 6 GB VRAM**), preservando la GPU exclusivamente para el LLM.
@@ -110,6 +111,8 @@ Arquitectura políglota: Python queda como cerebro (RAG, LLM, voz) y gestor de s
 - **Sensor del sistema**: lee RAM, CPU y procesos activos como un binario compilado de bajo consumo. `tools.py` actúa como fachada (cliente HTTP) y, según el nivel crítico de la RAM, adjunta directivas al LLM para ajustar el tono de la respuesta.
 - **Buscador concurrente** (`/archivos/buscar`): escaneo recursivo y en paralelo con *goroutines* sobre las zonas seguras y carpetas configuradas. Retorna `[]` de inmediato si la palabra clave está vacía, excluye carpetas pesadas (`.venv`, `venv`, `node_modules`, `__pycache__`, `.git`, `target`, `dist`, `build`, `lia_chroma_db`, `vendor`, `AppData`, `Saved`, `Intermediate` y temporales) y aplica **corte temprano atómico** (`atomic.Bool` + `fs.SkipAll`) al alcanzar los 20 resultados. El respaldo local en `core/tools.py` también poda esas carpetas durante `os.walk`.
 - **Git híbrido** (`/git/estado` y `/git/cambios`): Go ejecuta `git status`, `git log` y `git diff` sin bloquear el backend; Gemma 2 redacta el mensaje de commit y Python (Nivel 2) exige la autorización visual del usuario antes de modificar el repositorio.
+- **Compactación de diffs**: `compactarDiff()` reduce el contexto de `git diff` (`-U1`, tope de **6500 caracteres**, ~1700 tokens) para respetar `num_ctx = 4096`.
+- **Telemetría en paralelo**: las lecturas del sistema, incluida la GPU con `nvidia-smi`, se ejecutan con `sync.WaitGroup` en ~1 s.
 - **Orquestación y resiliencia**: `api.py` despliega los ejecutables en segundo plano al iniciar y los cierra al terminar. Si un microservicio se cae, L-IA lo informa en lugar de fallar.
 
 ### Workspace Activo (caché contextual)
@@ -118,11 +121,20 @@ Resuelve la "amnesia post-lectura": detecta la ventana activa (`pygetwindow`), e
 ### Segundo Cerebro (RAG local)
 Memoria a largo plazo con **aislamiento de recursos**: los embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) corren 100 % en CPU para preservar la VRAM de Gemma 2, con carga perezosa protegida mediante *double-checked locking* (`threading.Lock`). Fragmentación lógica por párrafos y líneas (máximo 600 caracteres) e indexación persistente en ChromaDB. Incluye un "bozal de consulta" que obliga a citar fuentes y prohíbe la improvisación.
 
+**RAG v2** añade un umbral de similitud calibrado (`SIMILARITY_THRESHOLD = 0.85`), *Query Translation* (distancias L2 de 0,48–0,54) e identificadores deterministas con SHA-256.
+
+### Memoria en grafo (lia-context-graph)
+[lia-context-graph](https://github.com/Alej673/lia-context-graph) es un proyecto independiente que se conecta con L-IA por HTTP local (puerto `8090`). Usa Relate by Neo4j e incluye un visualizador 3D. L-IA lo consulta desde `core/memoria_grafo.py`, y el botón `◈ VER MEMORIA` lo abre dentro del HUD (`VistaMemoria.jsx`).
+
 ### Persistencia SQLite concurrente (modo WAL)
 Base de datos local `data/lia_memory.db` inicializada automáticamente en el `lifespan` de FastAPI. Opera en modo **WAL** (`PRAGMA journal_mode=WAL`, `PRAGMA synchronous=NORMAL`, `timeout=15.0`, `PRAGMA foreign_keys=ON`), con cierre determinista de conexiones vía context manager (`try...finally`) y transacciones atómicas **`BEGIN IMMEDIATE`** para actualizar el estado psicológico/corrupción sin condiciones de carrera TOCTOU.
 
 ### Voz híbrida y control táctico (STT / TTS)
-Pipeline productor-consumidor blindado con `try...finally` (limpieza de hilos y temporales ante errores o cortes): detección pasiva con **Vosk**, transcripción local con **faster-whisper** (`small`, `int8` en CPU) y síntesis principal local con **Kokoro-82M** en CPU (`ef_dora`), respaldada por **Edge-TTS** (lector y textos largos) y Google Cloud TTS (rutas pesadas/Dolphin). Incluye `POST /voz/silenciar` (corta `CANAL_VOZ` sin abortar el texto en streaming) y `POST /escuchar/cancelar` (cierra `sd.InputStream` al instante sin transcribir).
+Pipeline productor-consumidor blindado con `try...finally` (limpieza de hilos y temporales ante errores o cortes): detección pasiva con **Vosk**, transcripción local con **faster-whisper** (`small`, `int8` en CPU) y síntesis principal local con **Kokoro-82M** en CPU (`ef_dora`), respaldada por **Edge-TTS** (lector y textos largos) y Google Cloud TTS (rutas pesadas/Dolphin). Incluye `POST /voz/silenciar` (corta `CANAL_VOZ` sin abortar el texto en streaming) y `POST /escuchar/cancelar` (cierra `sd.InputStream` al instante sin transcribir). Gracias a la carga perezosa, en espera consume **0 % de CPU y 3,7 MB de RAM**.
+
+### Domótica y estado persistente
+- **Control IoT** (`core/control_iot.py`): dispositivos Tuya mediante TinyTuya (protocolos v3.4 y v3.5).
+- **Máquina de estados** (`nivel_corrupcion`): estado persistente de L-IA entre sesiones, guardado en SQLite.
 
 ### Hot-Swap de modelos
 Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Ollama. Intercambio de VRAM en ~12 segundos.
@@ -135,6 +147,8 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 |------|------------|
 | **Backend** | Python 3.10+, FastAPI, Uvicorn (puerto `10500`), SSE (`StreamingResponse`) |
 | **Microservicios** | Go 1.27 (`sensor.exe` en puerto `10510`: sistema, buscador concurrente con `fs.SkipAll`, Git) |
+| **Memoria en grafo** | [lia-context-graph](https://github.com/Alej673/lia-context-graph) (puerto `8090`, Relate by Neo4j, visualizador 3D) |
+| **IoT** | TinyTuya (protocolos v3.4 / v3.5) |
 | **Frontend** | Tauri v2 (`@tauri-apps/api` 2.11), React 19, Vite 8, `framer-motion`, CSS puro |
 | **LLMs locales** | Gemma 2 9B, Dolphin-Mistral 7B (vía Ollama) |
 | **LLMs nube** | Gemini Flash, Gemini Pro (Google AI Studio) |
@@ -142,7 +156,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Voz** | Kokoro-82M (TTS local en CPU), Edge-TTS (respaldo/lector), Google Cloud TTS (rutas pesadas), Vosk (wake word), faster-whisper (STT) |
 | **Persistencia** | SQLite (`data/lia_memory.db`, modo WAL, transacciones atómicas `BEGIN IMMEDIATE`) |
 | **Sistema** | pygetwindow, difflib, pygame |
-| **Testing** | pytest 9 (53 tests unitarios aislados con `monkeypatch` y `tmp_path`), Go `testing` + `httptest` (4 suites nativas `*_test.go` con `go vet`), GitHub Actions CI (`windows-latest` + `ubuntu-latest`) |
+| **Testing** | pytest 9 (64 pruebas aprobadas, aisladas con `monkeypatch` y `tmp_path`), Go `testing` + `httptest` (4 suites nativas `*_test.go` con `go vet`), GitHub Actions CI (`windows-latest` + `ubuntu-latest`) |
 
 ---
 
@@ -156,27 +170,31 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
 | **Microservicios Go** | Sensor del sistema, buscador y Git como binarios compilados que Python orquesta y supervisa. |
 | **Escucha híbrida y TTS** | Canal acústico continuo con Vosk + faster-whisper, TTS local Kokoro-82M en CPU (respaldo Edge-TTS), silencio sin abortar texto y cancelación de captura. |
 | **Conciencia de entorno** | Detección de ventana activa en Windows, lectura contextual y anclaje en workspace. |
+| **Memoria en grafo** | Consulta [lia-context-graph](https://github.com/Alej673/lia-context-graph) por HTTP local y muestra el grafo 3D en el HUD. |
+| **Domótica** | Control de dispositivos Tuya desde `core/control_iot.py`. |
 | **Multi-sesión** | Aislamiento de historial y workspace por pestaña, con autonombre de sesiones en hilo aparte. |
-| **Suite de pruebas automatizadas** | Valida en < 1.5 s (Python) y ~8 s (Go) sin dependencias externas: 53 tests en `pruebas/` (contratos Go, SQLite WAL, rollback RAG/SQLite, semáforo SSE e intenciones) + suites nativas en `microservicios/` (`*_test.go` para concurrencia, corte temprano atómico, Git y telemetría), orquestadas en `.github/workflows/ci.yml`. |
+| **Suite de pruebas automatizadas** | Valida sin dependencias externas: 64 pruebas en `pruebas/` (contratos Go, SQLite WAL, rollback RAG/SQLite, semáforo SSE e intenciones) + suites nativas en `microservicios/` (`*_test.go` para concurrencia, corte temprano atómico, Git y telemetría), orquestadas en `.github/workflows/ci.yml`. |
 
 ---
 
-## 📊 Métricas de referencia (v3.2.1)
+## 📊 Métricas de referencia
 
 | Métrica | Valor |
 |---------|-------|
-| TTFT (streaming) | **0.47 s** (antes 9.13 s) |
+| TTFT (streaming, medido en v3.2.1) | **0.47 s** (antes 9.13 s) |
 | Velocidad local (Gemma 2) | 12.5 – 14 t/s |
 | Impacto del avatar en VRAM | **0 MB** |
+| Voz en espera | **0 % CPU · 3,7 MB RAM** |
 | Coste acumulado de desarrollo | 1.10 USD |
 | Release de escritorio | Tauri v0.1.0 compilada |
-| Cobertura automatizada (CI) | 53 tests Python (pytest) + 4 suites nativas Go (*_test.go) + go vet |
+| Módulo `lia-context-graph` | **9/9** pruebas |
+| Cobertura automatizada (CI) | 64 pruebas Python (pytest) + `go test`, `go vet` y `go build` aprobados |
 
 ---
 
 ## ✅ Estado del proyecto
 
-- **Versión actual:** v3.4.0
+- **Versión actual:** v4.0.0
 - **Estado:** Funcional (rama principal estable, lista para exhibición técnica).
 - **Fases completadas:**
   - Fase 3: Autoconciencia y base de datos (SQLite)
@@ -186,6 +204,7 @@ Alternancia dinámica entre Gemma 2 y Dolphin-Mistral con `keep_alive=0` en Olla
   - Fase 7: Conciencia de entorno (Workspace activo)
   - Fase 8: Interfaz Tauri + React, streaming SSE, avatar, multi-sesión y kill switch
 - **Posterior a v3.2.1 (v3.4.0):** microservicios locales en Go (`sensor.exe` con corte temprano y exclusiones), flujo agéntico, TTS local con Kokoro-82M en CPU, controles tácticos de silencio/micrófono, blindaje de concurrencia + SQLite en modo WAL y pipeline CI/CD automatizado en GitHub Actions ejecutando Python (`windows-latest`) y Go (`ubuntu-latest` con `-race`) en cada push.
+- **v4.0.0:** memoria en grafo con `lia-context-graph`, RAG v2, compactación de diffs y telemetría paralela en Go, carga perezosa en voz y control IoT.
 
 ---
 
@@ -270,7 +289,7 @@ npm run tauri dev
 
 **Pruebas unitarias (suite aislada, sin Ollama, ChromaDB ni APIs externas):**
 ```bash
-# Suite Python (53 tests unitarios):
+# Suite Python (64 pruebas):
 pytest pruebas/ --ignore=pruebas/ojo_test.py -v
 
 # Suite nativa Go (análisis estático y pruebas unitarias):
@@ -283,7 +302,9 @@ go test -v ./...
 
 ## 📚 Documentación técnica
 
-- **Bitácora Fase 8 (consolidada)**: streaming, avatar, multi-sesión, kill switch, ingesta dual.
+- **[Vol. 1: Origen y fundamentos](docs/Documentacion_LIA.pdf)**: origen, reglas de diseño y Fases 3–7.
+- **[Vol. 2: Fase 8 consolidada](docs/LIA_v3_2_1_Documento_Consolidado_Fase8.pdf)**: migración a Tauri v2/React, streaming SSE, avatar 2.5D y multi-sesión.
+- **[Vol. 3: L-IA v4.0, ecosistema y consolidación](docs/Documentacion_LIA_V4_Ecosistema_y_Consolidacion.pdf)**: voz híbrida, microservicio Go, RAG v2, `lia-context-graph`, IoT y endurecimiento.
 - **Anexo A**: registro de decisiones técnicas con motivo y sesión.
 - **Caso de estudio web**: análisis profundo de arquitectura, métricas y evolución UX/UI.
 
